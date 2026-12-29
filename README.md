@@ -13,12 +13,14 @@ Docker compose stack for the mcpo services plus two helper services on the mcpo 
 
 All services require the same API key, provided via the `MCPO_API_KEY` variable in `/opt/mcpo/.env` (never committed). In Open WebUI each connector authenticates with `Bearer` using that same key.
 
+Naming convention: `mcpo-*` containers run the **MCP OpenAPI Proxy** (mcpo); `mcp-*` names refer to standalone **MCP servers** such as `mcp-memory-sqlite`.
+
 ## Host layout assumed
 
 ```
 /opt/mcpo/                       <- this file lives here (together with config-*.json, .env, github-mcp-server)
 /opt/mcpo-openapi-converter/     <- git clone of the converter repo
-/opt/internet-fetch/             <- git clone of the fetch service repo
+/opt/mcpo-internet-fetch/        <- git clone of the fetch service repo
 /opt/mcp-memory-sqlite/          <- memory config + sqlite data (read-only mounts)
 /var/lib/mcp-memory-sqlite/      <- sqlite database location (writable)
 ```
