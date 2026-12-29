@@ -55,7 +55,7 @@ services:
       - API_KEY=${MCPO_API_KEY}
   internet-fetch:
     build:
-      context: ../internet-fetch
+      context: ../mcpo-internet-fetch
     image: mcpo-internet-fetch
     container_name: mcpo-internet-fetch
     restart: unless-stopped
