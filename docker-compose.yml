@@ -1,0 +1,65 @@
+services:
+  mcpo-smarthome:
+    image: ghcr.io/open-webui/mcpo:main
+    container_name: mcpo-smarthome
+    restart: unless-stopped
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./config-smarthome.json:/app/config.json:ro
+    command: ["--host", "0.0.0.0", "--port", "8001", "--config", "/app/config.json", "--api-key", "${MCPO_API_KEY}"]
+  mcpo-personal:
+    env_file:
+      - .env
+    image: ghcr.io/open-webui/mcpo:main
+    container_name: mcpo-personal
+    restart: unless-stopped
+    ports:
+      - "8002:8002"
+    volumes:
+      - ./config-personal.json:/app/config.json:ro
+    command: ["--host", "0.0.0.0", "--port", "8002", "--config", "/app/config.json", "--api-key", "${MCPO_API_KEY}"]
+  mcpo-workstation:
+    image: ghcr.io/open-webui/mcpo:main
+    container_name: mcpo-workstation
+    restart: unless-stopped
+    ports:
+      - "8003:8003"
+    env_file:
+      - .env
+    volumes:
+      - ./config-workstation.json:/app/config.json:ro
+      - ./github-mcp-server:/usr/local/bin/github-mcp-server:ro
+    command: ["--host", "0.0.0.0", "--port", "8003", "--config", "/app/config.json", "--api-key", "${MCPO_API_KEY}"]
+  mcpo-memory:
+    image: ghcr.io/open-webui/mcpo:main
+    container_name: mcpo-memory
+    restart: unless-stopped
+    ports:
+      - "8004:8004"
+    volumes:
+      - /opt/mcp-memory-sqlite/config-memory.json:/app/config.json:ro
+      - /opt/mcp-memory-sqlite:/opt/mcp-memory-sqlite:ro
+      - /var/lib/mcp-memory-sqlite:/var/lib/mcp-memory-sqlite
+    command: ["--host", "0.0.0.0", "--port", "8004", "--config", "/app/config.json", "--api-key", "${MCPO_API_KEY}"]
+  openapi-converter:
+    build:
+      context: ../mcpo-openapi-converter
+    image: mcpo-openapi-converter
+    container_name: mcpo-openapi-converter
+    restart: unless-stopped
+    ports:
+      - "9099:9099"
+    environment:
+      - UPSTREAM=http://192.168.50.105:8001/homeassistant
+      - API_KEY=${MCPO_API_KEY}
+  internet-fetch:
+    build:
+      context: ../internet-fetch
+    image: mcpo-internet-fetch
+    container_name: mcpo-internet-fetch
+    restart: unless-stopped
+    ports:
+      - "8010:8010"
+    environment:
+      - API_KEY=${MCPO_API_KEY}
