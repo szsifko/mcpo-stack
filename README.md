@@ -1,6 +1,6 @@
 # mcpo-stack
 
-Docker compose stack for the mcpo services plus two helper services on the mcpo host (`192.168.50.105`):
+Docker compose stack for the mcpo services plus helper services on the mcpo host (`192.168.50.105`):
 
 | Service | Port | Purpose |
 |---|---|---|
@@ -10,6 +10,7 @@ Docker compose stack for the mcpo services plus two helper services on the mcpo 
 | `mcpo-memory` | 8004 | SQLite memory MCP |
 | `openapi-converter` | 9099 | Converts the mcpo OpenAPI 3.1 schema to 3.0.3 for Open WebUI and proxies tool calls ([source](https://github.com/szsifko/mcpo-openapi-converter)) |
 | `internet-fetch` | 8010 | SSRF-safe web page loader for the Open WebUI connector "Internet" ([source](https://github.com/szsifko/mcpo-internet-fetch)) |
+| `chromium-viewer` | 8012 | Headless Chromium renderer for JavaScript-heavy pages and screenshots; consumed directly by Open WebUI over the LAN, never exposed publicly ([source](https://github.com/szsifko/mcpo-chromium-viewer)) |
 
 All services require the same API key, provided via the `MCPO_API_KEY` variable in `/opt/mcpo/.env` (never committed). In Open WebUI each connector authenticates with `Bearer` using that same key.
 
@@ -21,6 +22,7 @@ Naming convention: `mcpo-*` containers run the **MCP OpenAPI Proxy** (mcpo); `mc
 /opt/mcpo/                       <- this file lives here (together with config-*.json, .env, github-mcp-server)
 /opt/mcpo-openapi-converter/     <- git clone of the converter repo
 /opt/mcpo-internet-fetch/        <- git clone of the fetch service repo
+/opt/mcpo-chromium-viewer/       <- git clone of the render service repo
 /opt/mcp-memory-sqlite/          <- memory config + sqlite data (read-only mounts)
 /var/lib/mcp-memory-sqlite/      <- sqlite database location (writable)
 ```
@@ -32,17 +34,26 @@ The config JSON files (`config-*.json`) stay on the host and are **not** part of
 ```bash
 cd /opt/mcpo
 cp docker-compose.yml docker-compose.yml.bak.$(date +%s)   # keep a backup
+git pull                                                    # if /opt/mcpo is a proper clone (recommended)
+docker compose up -d --build                                # rebuilds changed services (chromium-viewer included)
+```
+
+If `/opt/mcpo` was set up manually before becoming a clone:
+
+```bash
 git clone https://github.com/szsifko/mcpo-stack.git /tmp/mcpo-stack && cp /tmp/mcpo-stack/docker-compose.yml .
-docker rm -f mcpo-smarthome mcpo-personal mcpo-workstation mcpo-memory mcpo-openapi-converter mcpo-internet-fetch  # only needed once when replacing manually started containers
 docker compose up -d --build
 ```
+
+Build note: Docker Compose v5 may refuse sibling build contexts (`../mcpo-chromium-viewer`). If so, allow filesystem entitlements for builds on the host, e.g. `export BUILDX_BAKE_ENTITLEMENTS_FS=0` in the deploying user's shell profile.
 
 ## Verify
 
 ```bash
-docker ps --format '{{.Names}}\t{{.Status}}' | grep -E 'mcpo|converter|fetch'
+docker ps --format '{{.Names}}\t{{.Status}}' | grep -E 'mcpo|converter|fetch|chromium'
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8001/homeassistant/openapi.json            # expect 401 (no key)
 curl -s -H "Authorization: Bearer $MCPO_API_KEY" http://127.0.0.1:9099/openapi.json | head -c 40     # expect {"openapi": "3.0.3"
+curl -s http://192.168.50.105:8012/health                                                             # expect {"status":"ok"}
 ```
 
-Keep all ports LAN-only; nginx (`ai.zsif.eu`) exposes selected paths externally.
+Keep all ports LAN-only; nginx (`ai.zsif.eu`) exposes selected paths externally. Internal helpers such as `chromium-viewer` stay on the LAN and are wired into Open WebUI directly — no nginx route.
