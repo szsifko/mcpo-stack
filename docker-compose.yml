@@ -64,8 +64,10 @@ services:
     environment:
       - API_KEY=${MCPO_API_KEY}
   chromium-viewer:
+    # Context lives inside this repo — avoids Buildx fs entitlement issues
+    # with contexts outside the project directory (Compose v5 sandbox).
     build:
-      context: ../mcpo-chromium-viewer
+      context: ./chromium-viewer
     image: mcpo-chromium-viewer
     container_name: mcpo-chromium-viewer
     restart: unless-stopped
