@@ -10,7 +10,7 @@ Docker compose stack for the mcpo services plus helper services on the mcpo host
 | `mcpo-memory` | 8004 | SQLite memory MCP |
 | `openapi-converter` | 9099 | Converts the mcpo OpenAPI 3.1 schema to 3.0.3 for Open WebUI and proxies tool calls ([source](https://github.com/szsifko/mcpo-openapi-converter)) |
 | `internet-fetch` | 8010 | SSRF-safe web page loader for the Open WebUI connector "Internet" ([source](https://github.com/szsifko/mcpo-internet-fetch)) |
-| `chromium-viewer` | 8012 | Headless Chromium renderer for JavaScript-heavy pages and screenshots; consumed directly by Open WebUI over the LAN, never exposed publicly ([source](https://github.com/szsifko/mcpo-chromium-viewer)) |
+| `chromium-viewer` | 8012 | Headless Chromium renderer for JavaScript-heavy pages and screenshots; consumed by Open WebUI through an nginx route on `ai.zsif.eu`, same pattern as `internet-fetch` ([source](https://github.com/szsifko/mcpo-chromium-viewer)) |
 
 All services require the same API key, provided via the `MCPO_API_KEY` variable in `/opt/mcpo/.env` (never committed). In Open WebUI each connector authenticates with `Bearer` using that same key.
 
@@ -56,4 +56,4 @@ curl -s -H "Authorization: Bearer $MCPO_API_KEY" http://127.0.0.1:9099/openapi.j
 curl -s http://192.168.50.105:8012/health                                                             # expect {"status":"ok"}
 ```
 
-Keep all ports LAN-only; nginx (`ai.zsif.eu`) exposes selected paths externally. Internal helpers such as `chromium-viewer` stay on the LAN and are wired into Open WebUI directly — no nginx route.
+Keep all ports LAN-only; nginx (`ai.zsif.eu`) exposes selected paths externally. Helper services such as `chromium-viewer` follow the established pattern: container bound to the LAN IP, reached by Open WebUI through an nginx route, protected by the shared bearer key.
