@@ -1,0 +1,9 @@
+# Local-only runtime files — never commit these.
+.env
+secrets/
+config*.json
+github-mcp-server
+*.bak
+*.bak.*
+docker-compose.override.yml
+chromium-viewer-src/
