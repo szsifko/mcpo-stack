@@ -73,8 +73,9 @@ services:
     container_name: mcpo-chromium-viewer
     restart: unless-stopped
     ports:
-      # Bound to the LAN IP so Open WebUI (LXC on .104) can reach it.
-      # Still protected by the bearer token; never publish on WAN.
+      # Bound to the LAN IP, never published on the WAN interface directly.
+      # Open WebUI reaches it through the nginx route on ai.zsif.eu
+      # (same pattern as internet-fetch), protected by the shared Bearer key.
       - "192.168.50.105:8012:8012"
     environment:
       - API_KEY=${MCPO_API_KEY}
