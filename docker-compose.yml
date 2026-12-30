@@ -73,8 +73,9 @@ services:
     container_name: mcpo-chromium-viewer
     restart: unless-stopped
     ports:
-      # Internal only — never expose directly.
-      - "127.0.0.1:8012:8012"
+      # Bound to the LAN IP so Open WebUI (LXC on .104) can reach it.
+      # Still protected by the bearer token; never publish on WAN.
+      - "192.168.50.105:8012:8012"
     environment:
       - API_KEY=${MCPO_API_KEY}
     mem_limit: 2g
