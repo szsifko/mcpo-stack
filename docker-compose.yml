@@ -81,3 +81,24 @@ services:
       - API_KEY=${MCPO_API_KEY}
     mem_limit: 2g
     cpus: 2
+  mcpo-cerebrum:
+    # SSH exec bridge to the cerebrum compute node. Service code lives in
+    # its own repo, same pattern as internet-fetch/chromium-viewer.
+    # Uses a DEDICATED key (MCPO_CEREBRUM_KEY), not the shared MCPO_API_KEY.
+    # The private SSH key for the mcp-brain user lives in /opt/mcpo/cerebrum
+    # on the host and is mounted read-only; never committed.
+    build:
+      context: ../mcpo-cerebrum
+    image: mcpo-cerebrum
+    container_name: mcpo-cerebrum
+    restart: unless-stopped
+    ports:
+      - "8020:8020"   # Streamable tool endpoint, LAN-only
+    environment:
+      - API_KEY=${MCPO_CEREBRUM_KEY}
+      - CEREBRUM_HOST=192.168.50.150
+      - CEREBRUM_PORT=22
+      - CEREBRUM_USER=mcp-brain
+      - SSH_KEY_PATH=/opt/mcpo/cerebrum/id_ed25519
+    volumes:
+      - ./cerebrum:/opt/mcpo/cerebrum:ro

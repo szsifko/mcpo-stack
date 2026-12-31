@@ -11,8 +11,9 @@ Docker compose stack for the mcpo services plus helper services on the mcpo host
 | `openapi-converter` | 9099 | Converts the mcpo OpenAPI 3.1 schema to 3.0.3 for Open WebUI and proxies tool calls ([source](https://github.com/szsifko/mcpo-openapi-converter)) |
 | `internet-fetch` | 8010 | SSRF-safe web page loader for the Open WebUI connector "Internet" ([source](https://github.com/szsifko/mcpo-internet-fetch)) |
 | `chromium-viewer` | 8012 | Headless Chromium renderer for JavaScript-heavy pages and screenshots; consumed by Open WebUI through an nginx route on `ai.zsif.eu`, same pattern as `internet-fetch` ([source](https://github.com/szsifko/mcpo-chromium-viewer)) |
+| `mcpo-cerebrum` | 8020 | SSH exec bridge to the cerebrum compute node (`.150`): runs benchmarks/installations there autonomously; dedicated `mcp-brain` user, sudoers whitelist, dedicated API key `MCPO_CEREBRUM_KEY` ([source](https://github.com/szsifko/mcpo-cerebrum), spec in `ai-workspace/docs/mcpo-cerebrum.md`) |
 
-All services require the same API key, provided via the `MCPO_API_KEY` variable in `/opt/mcpo/.env` (never committed). In Open WebUI each connector authenticates with `Bearer` using that same key.
+All services require an API key, provided via variables in `/opt/mcpo/.env` (never committed): the shared `MCPO_API_KEY` for all services above, and the **dedicated** `MCPO_CEREBRUM_KEY` for `mcpo-cerebrum`. In Open WebUI each connector authenticates with `Bearer` using the matching key.
 
 Naming convention: `mcpo-*` containers run the **MCP OpenAPI Proxy** (mcpo); `mcp-*` names refer to standalone **MCP servers** such as `mcp-memory-sqlite`.
 
@@ -20,9 +21,11 @@ Naming convention: `mcpo-*` containers run the **MCP OpenAPI Proxy** (mcpo); `mc
 
 ```
 /opt/mcpo/                       <- this file lives here (together with config-*.json, .env, github-mcp-server)
+/opt/mcpo/cerebrum/              <- id_ed25519 (private key for mcp-brain) + cerebrum server extras (read-only mount)
 /opt/mcpo-openapi-converter/     <- git clone of the converter repo
 /opt/mcpo-internet-fetch/        <- git clone of the fetch service repo
 /opt/mcpo-chromium-viewer/       <- git clone of the render service repo
+/opt/mcpo-cerebrum/              <- git clone of the cerebrum exec bridge repo
 /opt/mcp-memory-sqlite/          <- memory config + sqlite data (read-only mounts)
 /var/lib/mcp-memory-sqlite/      <- sqlite database location (writable)
 ```
@@ -50,10 +53,11 @@ Build note: Docker Compose v5 may refuse sibling build contexts (`../mcpo-chromi
 ## Verify
 
 ```bash
-docker ps --format '{{.Names}}\t{{.Status}}' | grep -E 'mcpo|converter|fetch|chromium'
+docker ps --format '{{.Names}}\t{{.Status}}' | grep -E 'mcpo|converter|fetch|chromium|cerebrum'
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8001/homeassistant/openapi.json            # expect 401 (no key)
 curl -s -H "Authorization: Bearer $MCPO_API_KEY" http://127.0.0.1:9099/openapi.json | head -c 40     # expect {"openapi": "3.0.3"
-curl -s http://192.168.50.105:8012/health                                                             # expect {"status":"ok"}
+curl -s http://192.168.50.150:8012/health                                                             # expect {"status":"ok"}
+curl -s http://192.168.50.105:8020/health                                                             # expect {"ok":true}
 ```
 
 Keep all ports LAN-only; nginx (`ai.zsif.eu`) exposes selected paths externally. Helper services such as `chromium-viewer` follow the established pattern: container bound to the LAN IP, reached by Open WebUI through an nginx route, protected by the shared bearer key.
