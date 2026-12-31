@@ -56,7 +56,7 @@ Build note: Docker Compose v5 may refuse sibling build contexts (`../mcpo-chromi
 docker ps --format '{{.Names}}\t{{.Status}}' | grep -E 'mcpo|converter|fetch|chromium|cerebrum'
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8001/homeassistant/openapi.json            # expect 401 (no key)
 curl -s -H "Authorization: Bearer $MCPO_API_KEY" http://127.0.0.1:9099/openapi.json | head -c 40     # expect {"openapi": "3.0.3"
-curl -s http://192.168.50.150:8012/health                                                             # expect {"status":"ok"}
+curl -s http://192.168.50.105:8012/health                                                             # expect {"status":"ok"}
 curl -s http://192.168.50.105:8020/health                                                             # expect {"ok":true}
 ```
 
