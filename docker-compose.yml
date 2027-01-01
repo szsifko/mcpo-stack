@@ -32,6 +32,8 @@ services:
       - ./github-mcp-server:/usr/local/bin/github-mcp-server:ro
     command: ["--host", "0.0.0.0", "--port", "8003", "--config", "/app/config.json", "--api-key", "${MCPO_API_KEY}"]
   mcpo-memory:
+    # Shared household memory pool (memory.db). All aliases may read;
+    # write rights are controlled per OWUI entry/group, not here.
     image: ghcr.io/open-webui/mcpo:main
     container_name: mcpo-memory
     restart: unless-stopped
@@ -42,22 +44,51 @@ services:
       - /opt/mcp-memory-sqlite:/opt/mcp-memory-sqlite:ro
       - /var/lib/mcp-memory-sqlite:/var/lib/mcp-memory-sqlite
     command: ["--host", "0.0.0.0", "--port", "8004", "--config", "/app/config.json", "--api-key", "${MCPO_API_KEY}"]
-  mcpo-coding-memory:
-    # Second SQLite memory instance for PROJECT/CODING knowledge only
-    # (bench results, patterns, architecture decisions -- NO household or
-    # personal facts). Shared between the local alias stefan-coding-qwen
-    # and the cloud alias stefan-coding-deepseek; same image and pattern
-    # as mcpo-memory, dedicated config file and database file (coding.db).
+  mcp-memory-stefan:
+    # Private memory instance for Stefan only (stefan.db).
+    # Spec: ai-workspace/docs/per-user-memory.md -- isolation comes from
+    # the separate DB file plus connector-to-entry mapping in OWUI,
+    # NOT from the API key. Attach ONLY to Stefan's entries.
     image: ghcr.io/open-webui/mcpo:main
-    container_name: mcpo-coding-memory
+    container_name: mcpo-memory-stefan
     restart: unless-stopped
     ports:
       - "8005:8005"
     volumes:
-      - /opt/mcp-memory-sqlite/config-coding.json:/app/config.json:ro
+      - /opt/mcp-memory-sqlite/config-memory-stefan.json:/app/config.json:ro
       - /opt/mcp-memory-sqlite:/opt/mcp-memory-sqlite:ro
       - /var/lib/mcp-memory-sqlite:/var/lib/mcp-memory-sqlite
     command: ["--host", "0.0.0.0", "--port", "8005", "--config", "/app/config.json", "--api-key", "${MCPO_API_KEY}"]
+  mcp-memory-valerie:
+    # Private memory instance for Valerie only (valerie.db).
+    # Same isolation model as mcp-memory-stefan; attach ONLY to Valerie's entry.
+    image: ghcr.io/open-webui/mcpo:main
+    container_name: mcpo-memory-valerie
+    restart: unless-stopped
+    ports:
+      - "8006:8006"
+    volumes:
+      - /opt/mcp-memory-sqlite/config-memory-valerie.json:/app/config.json:ro
+      - /opt/mcp-memory-sqlite:/opt/mcp-memory-sqlite:ro
+      - /var/lib/mcp-memory-sqlite:/var/lib/mcp-memory-sqlite
+    command: ["--host", "0.0.0.0", "--port", "8006", "--config", "/app/config.json", "--api-key", "${MCPO_API_KEY}"]
+  mcp-memory-coding:
+    # Fourth instance for PROJECT/CODING knowledge only (coding.db):
+    # bench results, patterns, architecture decisions -- NO personal or
+    # household facts. Attached to stefan-coding-qwen AND the cloud alias
+    # stefan-coding-deepseek (that is what makes memory access safe for a
+    # cloud-backed assistant). Extends the per-user design in
+    # ai-workspace/docs/per-user-memory.md with the same argv/pattern.
+    image: ghcr.io/open-webui/mcpo:main
+    container_name: mcpo-memory-coding
+    restart: unless-stopped
+    ports:
+      - "8007:8007"
+    volumes:
+      - /opt/mcp-memory-sqlite/config-coding.json:/app/config.json:ro
+      - /opt/mcp-memory-sqlite:/opt/mcp-memory-sqlite:ro
+      - /var/lib/mcp-memory-sqlite:/var/lib/mcp-memory-sqlite
+    command: ["--host", "0.0.0.0", "--port", "8007", "--config", "/app/config.json", "--api-key", "${MCPO_API_KEY}"]
   openapi-converter:
     build:
       context: ../mcpo-openapi-converter
