@@ -8,6 +8,7 @@ Docker compose stack for the mcpo services plus helper services on the mcpo host
 | `mcpo-personal` | 8002 | Google Workspace MCP tools |
 | `mcpo-workstation` | 8003 | GitHub & Context7 MCP tools |
 | `mcpo-memory` | 8004 | SQLite memory MCP |
+| `mcpo-coding-memory` | 8005 | Second SQLite memory instance for project/coding knowledge only (`coding.db`, no household facts); shared by the local alias `stefan-coding-qwen` and the cloud alias `stefan-coding-deepseek` |
 | `openapi-converter` | 9099 | Converts the mcpo OpenAPI 3.1 schema to 3.0.3 for Open WebUI and proxies tool calls ([source](https://github.com/szsifko/mcpo-openapi-converter)) |
 | `internet-fetch` | 8010 | SSRF-safe web page loader for the Open WebUI connector "Internet" ([source](https://github.com/szsifko/mcpo-internet-fetch)) |
 | `chromium-viewer` | 8012 | Headless Chromium renderer for JavaScript-heavy pages and screenshots; consumed by Open WebUI through an nginx route on `ai.zsif.eu`, same pattern as `internet-fetch` ([source](https://github.com/szsifko/mcpo-chromium-viewer)) |
@@ -26,8 +27,8 @@ Naming convention: `mcpo-*` containers run the **MCP OpenAPI Proxy** (mcpo); `mc
 /opt/mcpo-internet-fetch/        <- git clone of the fetch service repo
 /opt/mcpo-chromium-viewer/       <- git clone of the render service repo
 /opt/mcpo-cerebrum/              <- git clone of the cerebrum exec bridge repo
-/opt/mcp-memory-sqlite/          <- memory config + sqlite data (read-only mounts)
-/var/lib/mcp-memory-sqlite/      <- sqlite database location (writable)
+/opt/mcp-memory-sqlite/          <- memory configs (config-memory.json, config-coding.json) + sqlite data (read-only mounts)
+/var/lib/mcp-memory-sqlite/      <- sqlite database location (writable): memory.db + coding.db
 ```
 
 The config JSON files (`config-*.json`) stay on the host and are **not** part of this repository because they may contain secrets and upstream URLs.
@@ -55,6 +56,7 @@ Build note: Docker Compose v5 may refuse sibling build contexts (`../mcpo-chromi
 ```bash
 docker ps --format '{{.Names}}\t{{.Status}}' | grep -E 'mcpo|converter|fetch|chromium|cerebrum'
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8001/homeassistant/openapi.json            # expect 401 (no key)
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8005/openapi.json                           # expect 401 (no key)
 curl -s -H "Authorization: Bearer $MCPO_API_KEY" http://127.0.0.1:9099/openapi.json | head -c 40     # expect {"openapi": "3.0.3"
 curl -s http://192.168.50.105:8012/health                                                             # expect {"status":"ok"}
 curl -s http://192.168.50.105:8020/health                                                             # expect {"ok":true}

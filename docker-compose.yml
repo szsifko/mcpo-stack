@@ -42,6 +42,22 @@ services:
       - /opt/mcp-memory-sqlite:/opt/mcp-memory-sqlite:ro
       - /var/lib/mcp-memory-sqlite:/var/lib/mcp-memory-sqlite
     command: ["--host", "0.0.0.0", "--port", "8004", "--config", "/app/config.json", "--api-key", "${MCPO_API_KEY}"]
+  mcpo-coding-memory:
+    # Second SQLite memory instance for PROJECT/CODING knowledge only
+    # (bench results, patterns, architecture decisions -- NO household or
+    # personal facts). Shared between the local alias stefan-coding-qwen
+    # and the cloud alias stefan-coding-deepseek; same image and pattern
+    # as mcpo-memory, dedicated config file and database file (coding.db).
+    image: ghcr.io/open-webui/mcpo:main
+    container_name: mcpo-coding-memory
+    restart: unless-stopped
+    ports:
+      - "8005:8005"
+    volumes:
+      - /opt/mcp-memory-sqlite/config-coding.json:/app/config.json:ro
+      - /opt/mcp-memory-sqlite:/opt/mcp-memory-sqlite:ro
+      - /var/lib/mcp-memory-sqlite:/var/lib/mcp-memory-sqlite
+    command: ["--host", "0.0.0.0", "--port", "8005", "--config", "/app/config.json", "--api-key", "${MCPO_API_KEY}"]
   openapi-converter:
     build:
       context: ../mcpo-openapi-converter
@@ -57,7 +73,7 @@ services:
     build:
       context: ../mcpo-internet-fetch
     image: mcpo-internet-fetch
-    container_name: mcpo-internet-fetch
+    container_name: internet-fetch
     restart: unless-stopped
     ports:
       - "8010:8010"
