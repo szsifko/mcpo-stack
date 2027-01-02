@@ -1,3 +1,15 @@
+# Docker compose stack for the mcpo services plus helper services.
+#
+# Placeholders / required .env entries (never commit real values here):
+#   STACK_HOST_IP     host IP the browserless service binds to, and the upstream host for the converter
+#   CEREBRUM_HOST     compute node address for the SSH exec bridge
+#   CEREBRUM_PORT     SSH port on the compute node (default 22)
+#   CEREBRUM_USER     dedicated service user on the compute node
+#   SSH_KEY_PATH      private key path inside the mcpo-cerebrum container
+#   MCPO_API_KEY      shared key for all services
+#   MCPO_CEREBRUM_KEY dedicated key for the exec bridge
+#   CEREBRUM_HOST/PORT/USER/SSH_KEY_PATH are consumed by mcpo-cerebrum (see that repo's README).
+#   After changing .env run 'docker compose config' to verify the substitution, then 'up -d'.
 services:
   mcpo-smarthome:
     image: ghcr.io/open-webui/mcpo:main
@@ -45,10 +57,9 @@ services:
       - /var/lib/mcp-memory-sqlite:/var/lib/mcp-memory-sqlite
     command: ["--host", "0.0.0.0", "--port", "8004", "--config", "/app/config.json", "--api-key", "${MCPO_API_KEY}"]
   mcp-memory-stefan:
-    # Private memory instance for Stefan only (stefan.db).
-    # Spec: ai-workspace/docs/per-user-memory.md -- isolation comes from
-    # the separate DB file plus connector-to-entry mapping in OWUI,
-    # NOT from the API key. Attach ONLY to Stefan's entries.
+    # Private memory instance for a single person (stefan.db).
+    # Isolation comes from the separate DB file plus connector-to-entry
+    # mapping in OWUI, NOT from the API key. Attach ONLY to that person's entries.
     image: ghcr.io/open-webui/mcpo:main
     container_name: mcpo-memory-stefan
     restart: unless-stopped
@@ -60,8 +71,8 @@ services:
       - /var/lib/mcp-memory-sqlite:/var/lib/mcp-memory-sqlite
     command: ["--host", "0.0.0.0", "--port", "8005", "--config", "/app/config.json", "--api-key", "${MCPO_API_KEY}"]
   mcp-memory-valerie:
-    # Private memory instance for Valerie only (valerie.db).
-    # Same isolation model as mcp-memory-stefan; attach ONLY to Valerie's entry.
+    # Private memory instance for another person (valerie.db).
+    # Same isolation model as mcp-memory-stefan; attach ONLY to that person's entry.
     image: ghcr.io/open-webui/mcpo:main
     container_name: mcpo-memory-valerie
     restart: unless-stopped
@@ -75,10 +86,9 @@ services:
   mcp-memory-coding:
     # Fourth instance for PROJECT/CODING knowledge only (coding.db):
     # bench results, patterns, architecture decisions -- NO personal or
-    # household facts. Attached to stefan-coding-qwen AND the cloud alias
-    # stefan-coding-deepseek (that is what makes memory access safe for a
-    # cloud-backed assistant). Extends the per-user design in
-    # ai-workspace/docs/per-user-memory.md with the same argv/pattern.
+    # household facts. Attached to the local coding alias AND to a
+    # cloud-backed alias (that is what makes memory access safe for a
+    # cloud model: the shared household pool stays out of reach).
     image: ghcr.io/open-webui/mcpo:main
     container_name: mcpo-memory-coding
     restart: unless-stopped
@@ -98,7 +108,7 @@ services:
     ports:
       - "9099:9099"
     environment:
-      - UPSTREAM=http://192.168.50.105:8001/homeassistant
+      - UPSTREAM=http://${STACK_HOST_IP}:8001/homeassistant
       - API_KEY=${MCPO_API_KEY}
   internet-fetch:
     build:
@@ -121,19 +131,19 @@ services:
     restart: unless-stopped
     ports:
       # Bound to the LAN IP, never published on the WAN interface directly.
-      # Open WebUI reaches it through the nginx route on ai.zsif.eu
-      # (same pattern as internet-fetch), protected by the shared Bearer key.
-      - "192.168.50.105:8012:8012"
+      # Open WebUI reaches it through the nginx route (same pattern as
+      # internet-fetch), protected by the shared Bearer key.
+      - "${STACK_HOST_IP}:8012:8012"
     environment:
       - API_KEY=${MCPO_API_KEY}
     mem_limit: 2g
     cpus: 2
   mcpo-cerebrum:
-    # SSH exec bridge to the cerebrum compute node. Service code lives in
+    # SSH exec bridge to a dedicated compute node. Service code lives in
     # its own repo, same pattern as internet-fetch/chromium-viewer.
     # Uses a DEDICATED key (MCPO_CEREBRUM_KEY), not the shared MCPO_API_KEY.
-    # The private SSH key for the mcp-brain user lives in /opt/mcpo/cerebrum
-    # on the host and is mounted read-only; never committed.
+    # The private SSH key for the service user lives in a host directory
+    # mounted read-only below; it is never committed.
     build:
       context: ../mcpo-cerebrum
     image: mcpo-cerebrum
@@ -143,9 +153,9 @@ services:
       - "8020:8020"   # Streamable tool endpoint, LAN-only
     environment:
       - API_KEY=${MCPO_CEREBRUM_KEY}
-      - CEREBRUM_HOST=192.168.50.150
-      - CEREBRUM_PORT=22
-      - CEREBRUM_USER=mcp-brain
-      - SSH_KEY_PATH=/opt/mcpo/cerebrum/id_ed25519
+      - CEREBRUM_HOST=${CEREBRUM_HOST}
+      - CEREBRUM_PORT=${CEREBRUM_PORT}
+      - CEREBRUM_USER=${CEREBRUM_USER}
+      - SSH_KEY_PATH=${SSH_KEY_PATH}
     volumes:
       - ./cerebrum:/opt/mcpo/cerebrum:ro
