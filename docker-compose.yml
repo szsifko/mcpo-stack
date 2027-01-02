@@ -44,8 +44,9 @@ services:
       - ./github-mcp-server:/usr/local/bin/github-mcp-server:ro
     command: ["--host", "0.0.0.0", "--port", "8003", "--config", "/app/config.json", "--api-key", "${MCPO_API_KEY}"]
   mcpo-memory:
-    # Shared household memory pool (memory.db). All aliases may read;
-    # write rights are controlled per OWUI entry/group, not here.
+    # Shared household memory pool (memory.db), full read/write.
+    # OWUI groups gate which connector an entry can see, not which tools within
+    # it, so read-only access needs its own instance: see mcp-memory-readonly.
     image: ghcr.io/open-webui/mcpo:main
     container_name: mcpo-memory
     restart: unless-stopped
@@ -56,6 +57,28 @@ services:
       - /opt/mcp-memory-sqlite:/opt/mcp-memory-sqlite:ro
       - /var/lib/mcp-memory-sqlite:/var/lib/mcp-memory-sqlite
     command: ["--host", "0.0.0.0", "--port", "8004", "--config", "/app/config.json", "--api-key", "${MCPO_API_KEY}"]
+  mcp-memory-readonly:
+    # Read-only view of the shared household pool. Same config and DB as
+    # mcpo-memory; only MEMORY_TOOLS differs. Tools outside that list are
+    # dropped from the registry, so they are absent from tools/list AND
+    # rejected by tools/call - unlike an OWUI filter list, which only hides
+    # them. Give this connector to shared/guest and voice-satellite entries.
+    #
+    # The DB volume stays writable on purpose: SQLite needs to create the -shm
+    # file even for readers in WAL mode, so a :ro mount would fail to open it.
+    # The guarantee comes from the tool registry, not the mount.
+    image: ghcr.io/open-webui/mcpo:main
+    container_name: mcpo-memory-readonly
+    restart: unless-stopped
+    ports:
+      - "8008:8008"
+    environment:
+      - MEMORY_TOOLS=list,search,get
+    volumes:
+      - /opt/mcp-memory-sqlite/config-memory.json:/app/config.json:ro
+      - /opt/mcp-memory-sqlite:/opt/mcp-memory-sqlite:ro
+      - /var/lib/mcp-memory-sqlite:/var/lib/mcp-memory-sqlite
+    command: ["--host", "0.0.0.0", "--port", "8008", "--config", "/app/config.json", "--api-key", "${MCPO_API_KEY}"]
   mcp-memory-stefan:
     # Private memory instance for a single person (stefan.db).
     # Isolation comes from the separate DB file plus connector-to-entry

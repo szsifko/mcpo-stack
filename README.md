@@ -7,7 +7,8 @@ Docker compose stack for the mcpo services plus helper services on a dedicated L
 | `mcpo-smarthome` | 8001 | Home Assistant MCP tools (upstream for the converter) |
 | `mcpo-personal` | 8002 | Google Workspace MCP tools |
 | `mcpo-workstation` | 8003 | GitHub & Context7 MCP tools |
-| `mcpo-memory` | 8004 | Shared household memory pool (`memory.db`) |
+| `mcpo-memory` | 8004 | Shared household memory pool (`memory.db`), read/write |
+| `mcp-memory-readonly` | 8008 | Read-only view of the same `memory.db` – `MEMORY_TOOLS` drops the write tools from the registry, so they cannot be called even directly; give this connector to shared/guest and voice-satellite entries |
 | `mcp-memory-stefan` | 8005 | Private memory for one person (`stefan.db`) – attach only to that person's OWUI entries |
 | `mcp-memory-valerie` | 8006 | Private memory for another person (`valerie.db`) – attach only to that person's entry |
 | `mcp-memory-coding` | 8007 | Project/coding knowledge only (`coding.db`: bench results, patterns, decisions – no personal/household facts); safe to attach to a cloud-backed assistant |
@@ -34,9 +35,11 @@ Docker compose stack for the mcpo services plus helper services on a dedicated L
 
 `.env`, `config*.json` and `secrets/` are git-ignored; no key material is ever committed.
 
-Memory isolation note: the four memory instances share the same API key – privacy comes from **separate
+Memory isolation note: the memory instances share the same API key – privacy comes from **separate
 database files plus connector-to-entry mapping** in Open WebUI, not from the key. Dedicated
-per-instance keys remain an optional hardening step.
+per-instance keys remain an optional hardening step. `mcp-memory-readonly` is the one exception to
+"separate database files": it serves the same `memory.db` as `mcpo-memory`, just without the write
+tools, so it can be handed to clients that must not write.
 
 Naming convention: `mcpo-*` containers run the **MCP OpenAPI Proxy** (mcpo); `mcp-*` names refer to
 standalone **MCP servers** such as `mcp-memory-sqlite` (the memory services follow the `mcp-*` service
@@ -58,7 +61,9 @@ naming of their spec despite proxying through mcpo).
 
 The config JSON files (`config-*.json`) stay on the host and are **not** part of this repository
 because they may contain secrets and upstream URLs. Each per-user config is a copy of
-`config-memory.json` with only the DB path swapped.
+`config-memory.json` with only the DB path swapped. `mcp-memory-readonly` reuses
+`config-memory.json` unchanged – it differs only in its `environment` block, which is why no extra
+config file is needed.
 
 ## Deploy / update
 
@@ -68,8 +73,10 @@ cp docker-compose.yml docker-compose.yml.bak.$(date +%s)   # keep a backup
 git pull                                                    # if /opt/mcpo is a proper clone (recommended)
 docker compose config | grep -n "8012\|8020"                # verify that .env substitution worked
 docker compose up -d --build                                # rebuilds changed services (chromium-viewer included)
-# first-time deploy of the three new memory instances:
+# first-time deploy of the per-person memory instances:
 docker compose up -d mcp-memory-stefan mcp-memory-valerie mcp-memory-coding
+# read-only view of the shared pool:
+docker compose up -d mcp-memory-readonly
 # DB files are created automatically on first write; directories already exist.
 ```
 
@@ -89,14 +96,16 @@ the deploying user's shell profile.
 ```bash
 docker ps --format '{{.Names}}\t{{.Status}}' | grep -E 'mcpo|converter|fetch|chromium|cerebrum'
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8001/homeassistant/openapi.json            # expect 401 (no key)
-for p in 8005 8006 8007; do curl -s -o /dev/null -w "%{http_code} :$p\n" http://127.0.0.1:$p/openapi.json; done   # expect 401 x3 (no key)
+for p in 8005 8006 8007 8008; do curl -s -o /dev/null -w "%{http_code} :$p\n" http://127.0.0.1:$p/openapi.json; done   # expect 401 x4 (no key)
 curl -s -H "Authorization: Bearer $MCPO_API_KEY" http://127.0.0.1:9099/openapi.json | head -c 40     # expect {"openapi": "3.0.3"
 curl -s http://127.0.0.1:8012/health                                                                 # expect {"status":"ok"}
 curl -s http://127.0.0.1:8020/health                                                                 # expect {"ok":true}
 ```
 
 Smoke test after first writes: store a test fact via one person's entry and verify it is NOT visible
-through another person's entry (isolation proof).
+through another person's entry (isolation proof). For `mcp-memory-readonly`, check its `/openapi.json`
+for write operations – the read-only guarantee comes from the tool registry, so the served schema is
+where it shows.
 
 Keep all ports LAN-only; nginx exposes selected paths externally. Helper services such as
 `chromium-viewer` follow the established pattern: container bound to the LAN IP, reached by Open WebUI
